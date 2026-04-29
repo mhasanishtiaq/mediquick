@@ -1,0 +1,148 @@
+// lib/data/medicines_data.dart
+// Hardcoded list of medicines with categories and prices
+
+import '../models/medicine.dart';
+
+/// Predefined list of 20 medicines used across the app
+const List<Medicine> kMedicineList = [
+  Medicine(
+    id: 'm001',
+    name: 'Paracetamol 500mg',
+    price: 25.00,
+    category: 'Analgesic',
+    unit: 'tablet',
+  ),
+  Medicine(
+    id: 'm002',
+    name: 'Amoxicillin 250mg',
+    price: 85.00,
+    category: 'Antibiotic',
+    unit: 'capsule',
+  ),
+  Medicine(
+    id: 'm003',
+    name: 'Ibuprofen 400mg',
+    price: 45.00,
+    category: 'Anti-inflammatory',
+    unit: 'tablet',
+  ),
+  Medicine(
+    id: 'm004',
+    name: 'Cetirizine 10mg',
+    price: 30.00,
+    category: 'Antihistamine',
+    unit: 'tablet',
+  ),
+  Medicine(
+    id: 'm005',
+    name: 'Metformin 500mg',
+    price: 60.00,
+    category: 'Antidiabetic',
+    unit: 'tablet',
+  ),
+  Medicine(
+    id: 'm006',
+    name: 'Omeprazole 20mg',
+    price: 75.00,
+    category: 'Antacid',
+    unit: 'capsule',
+  ),
+  Medicine(
+    id: 'm007',
+    name: 'Azithromycin 250mg',
+    price: 120.00,
+    category: 'Antibiotic',
+    unit: 'tablet',
+  ),
+  Medicine(
+    id: 'm008',
+    name: 'Atorvastatin 10mg',
+    price: 90.00,
+    category: 'Cholesterol',
+    unit: 'tablet',
+  ),
+  Medicine(
+    id: 'm009',
+    name: 'Salbutamol Inhaler',
+    price: 350.00,
+    category: 'Respiratory',
+    unit: 'inhaler',
+  ),
+  Medicine(
+    id: 'm010',
+    name: 'Vitamin C 500mg',
+    price: 40.00,
+    category: 'Supplement',
+    unit: 'tablet',
+  ),
+  Medicine(
+    id: 'm011',
+    name: 'Pantoprazole 40mg',
+    price: 95.00,
+    category: 'Antacid',
+    unit: 'tablet',
+  ),
+  Medicine(
+    id: 'm012',
+    name: 'Dextromethorphan Syrup',
+    price: 110.00,
+    category: 'Cough & Cold',
+    unit: 'bottle',
+  ),
+  Medicine(
+    id: 'm013',
+    name: 'Clonazepam 0.5mg',
+    price: 55.00,
+    category: 'Antianxiety',
+    unit: 'tablet',
+  ),
+  Medicine(
+    id: 'm014',
+    name: 'Losartan 50mg',
+    price: 80.00,
+    category: 'Hypertension',
+    unit: 'tablet',
+  ),
+  Medicine(
+    id: 'm015',
+    name: 'Multivitamin Capsules',
+    price: 200.00,
+    category: 'Supplement',
+    unit: 'capsule',
+  ),
+  Medicine(
+    id: 'm016',
+    name: 'Diclofenac Gel 1%',
+    price: 130.00,
+    category: 'Topical',
+    unit: 'tube',
+  ),
+  Medicine(
+    id: 'm017',
+    name: 'Metronidazole 400mg',
+    price: 35.00,
+    category: 'Antibiotic',
+    unit: 'tablet',
+  ),
+  Medicine(
+    id: 'm018',
+    name: 'Insulin Glargine',
+    price: 850.00,
+    category: 'Antidiabetic',
+    unit: 'vial',
+  ),
+  Medicine(
+    id: 'm019',
+    name: 'Hydrochlorothiazide 25mg',
+    price: 20.00,
+    category: 'Diuretic',
+    unit: 'tablet',
+  ),
+  Medicine(
+    id: 'm020',
+    name: 'Calcium + Vitamin D3',
+    price: 160.00,
+    category: 'Supplement',
+    unit: 'tablet',
+  ),
+];
