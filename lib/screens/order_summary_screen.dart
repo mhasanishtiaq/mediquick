@@ -1,185 +1,329 @@
-// lib/screens/order_summary_screen.dart
-// Shows the current order items and total, with Save Order button
-
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
+import '../models/order.dart';
+import '../models/order_item.dart';
 import '../providers/order_provider.dart';
 import '../utils/app_theme.dart';
+import '../utils/pdf_generator.dart';
 import '../widgets/order_item_row.dart';
 import '../widgets/primary_button.dart';
-import 'daily_summary_screen.dart';
 
-class OrderSummaryScreen extends StatelessWidget {
+class OrderSummaryScreen extends StatefulWidget {
   const OrderSummaryScreen({super.key});
 
-  void _saveOrder(BuildContext context) {
-    final provider = context.read<OrderProvider>();
+  @override
+  State<OrderSummaryScreen> createState() => _OrderSummaryScreenState();
+}
 
+class _OrderSummaryScreenState extends State<OrderSummaryScreen> {
+  final _notesCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _notesCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _saveOrder() async {
+    final provider = context.read<OrderProvider>();
     if (provider.currentOrderItems.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('Add at least one medicine first'),
-          backgroundColor: AppTheme.error,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppTheme.radiusMD)),
-          margin: const EdgeInsets.all(AppTheme.spacingMD),
-        ),
-      );
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: const Text('Add at least one medicine first'),
+        backgroundColor: AppColors.error,
+        margin: const EdgeInsets.all(16),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ));
       return;
     }
+    HapticFeedback.heavyImpact();
+    await provider.saveOrder();
+    if (!mounted) return;
+    Navigator.of(context).popUntil((r) => r.isFirst);
+  }
 
-    provider.saveOrder();
-
-    // Pop back to home and show daily summary
-    Navigator.of(context).popUntil((route) => route.isFirst);
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const DailySummaryScreen()),
+  Future<void> _sharePdf() async {
+    final provider = context.read<OrderProvider>();
+    if (provider.currentOrderItems.isEmpty) return;
+    final tempOrder = Order(
+      userId: '',
+      storeName: provider.currentStoreName,
+      items: List<OrderItem>.from(provider.currentOrderItems),
+      date: DateTime.now(),
+      dateKey: '',
+      notes: provider.pendingNotes,
     );
+    await PdfGenerator.shareOrderReceipt(tempOrder);
   }
 
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<OrderProvider>();
     final items = provider.currentOrderItems;
+    final now = DateTime.now();
 
     return Scaffold(
-      backgroundColor: AppTheme.surface,
-      appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text('Order Summary'),
-            Text(
-              provider.currentStoreName,
-              style: const TextStyle(
-                fontSize: 12,
-                color: AppTheme.textSecondary,
-                fontWeight: FontWeight.w500,
+      backgroundColor: AppColors.background,
+      body: Column(
+        children: [
+          // Gradient header
+          Container(
+            decoration: const BoxDecoration(gradient: AppTheme.headerGradient),
+            child: SafeArea(
+              bottom: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(8, 8, 16, 20),
+                child: Row(
+                  children: [
+                    IconButton(
+                      icon: const Icon(Icons.arrow_back_ios_new_rounded,
+                          color: Colors.white, size: 20),
+                      onPressed: () => Navigator.of(context).pop(),
+                    ),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('Order Summary',
+                              style: TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.white)),
+                          Text(provider.currentStoreName,
+                              style: TextStyle(
+                                  fontSize: 12,
+                                  color: Colors.white.withValues(alpha: 0.75)),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis),
+                        ],
+                      ),
+                    ),
+                    Row(
+                      children: [
+                        if (items.isNotEmpty)
+                          GestureDetector(
+                            onTap: _sharePdf,
+                            child: Container(
+                              margin: const EdgeInsets.only(right: 8),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 12, vertical: 7),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.15),
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(
+                                    color: Colors.white.withValues(alpha: 0.3)),
+                              ),
+                              child: const Row(
+                                children: [
+                                  Icon(Icons.share_rounded,
+                                      color: Colors.white, size: 14),
+                                  SizedBox(width: 5),
+                                  Text('Share',
+                                      style: TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600)),
+                                ],
+                              ),
+                            ),
+                          ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.2),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Text(
+                            '${items.length} item${items.length == 1 ? '' : 's'}',
+                            style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: Colors.white),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
-          ],
-        ),
-      ),
-      body: items.isEmpty
-          ? _EmptyCart()
-          : Column(
-              children: [
-                // ── Items List ────────────────────────────────────────────
-                Expanded(
-                  child: ListView(
-                    padding: const EdgeInsets.all(AppTheme.spacingLG),
+          ),
+
+          // Content
+          Expanded(
+            child: items.isEmpty
+                ? _EmptyCart()
+                : ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 120),
                     children: [
-                      // Store info header
+                      // Store + date card
                       Container(
-                        padding: const EdgeInsets.all(AppTheme.spacingMD),
+                        padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(
-                          color: AppTheme.primaryLight,
-                          borderRadius:
-                              BorderRadius.circular(AppTheme.radiusMD),
-                          border: Border.all(
-                              color: AppTheme.primary.withOpacity(0.2)),
+                          color: AppColors.surface,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: AppColors.divider),
+                          boxShadow: AppTheme.cardShadow,
                         ),
                         child: Row(
                           children: [
-                            const Icon(Icons.store_rounded,
-                                color: AppTheme.primary, size: 20),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                provider.currentStoreName,
-                                style: const TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppTheme.primary,
-                                ),
+                            Container(
+                              width: 44,
+                              height: 44,
+                              decoration: BoxDecoration(
+                                gradient: AppTheme.accentGradient,
+                                borderRadius: BorderRadius.circular(12),
                               ),
+                              child: const Icon(Icons.store_rounded,
+                                  color: Colors.white, size: 22),
                             ),
-                            Text(
-                              '${items.length} items',
-                              style: const TextStyle(
-                                fontSize: 13,
-                                color: AppTheme.primary,
-                                fontWeight: FontWeight.w500,
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(provider.currentStoreName,
+                                      style: const TextStyle(
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w700,
+                                          color: AppColors.textDark)),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    DateFormat('EEE, d MMM yyyy  •  hh:mm a')
+                                        .format(now),
+                                    style: const TextStyle(
+                                        fontSize: 11,
+                                        color: AppColors.textLight),
+                                  ),
+                                ],
                               ),
                             ),
                           ],
                         ),
                       ),
-                      const SizedBox(height: AppTheme.spacingLG),
+                      const SizedBox(height: 12),
 
-                      // Items card
+                      // Notes field
                       Container(
-                        padding: const EdgeInsets.all(AppTheme.spacingMD),
+                        padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
-                          color: AppTheme.cardBg,
-                          borderRadius:
-                              BorderRadius.circular(AppTheme.radiusLG),
-                          boxShadow: AppTheme.cardShadow,
+                          color: AppColors.surface,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: AppColors.divider),
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
-                              'Medicines',
-                              style: TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w700,
-                                color: AppTheme.textPrimary,
-                              ),
+                            const Row(
+                              children: [
+                                Icon(Icons.notes_rounded,
+                                    size: 15, color: AppColors.textLight),
+                                SizedBox(width: 6),
+                                Text('Notes (optional)',
+                                    style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                        color: AppColors.textLight)),
+                              ],
                             ),
-                            const SizedBox(height: AppTheme.spacingSM),
-                            const Divider(color: AppTheme.divider),
-                            ...items.map(
-                              (item) => OrderItemRow(
-                                item: item,
-                                onRemove: () {
-                                  context
-                                      .read<OrderProvider>()
-                                      .removeFromOrder(item.medicine.id);
-                                },
+                            const SizedBox(height: 8),
+                            TextField(
+                              controller: _notesCtrl,
+                              maxLines: 2,
+                              minLines: 1,
+                              onChanged: (v) =>
+                                  context.read<OrderProvider>().setNotes(v),
+                              style: const TextStyle(
+                                  fontSize: 13, color: AppColors.textDark),
+                              decoration: const InputDecoration(
+                                hintText:
+                                    'e.g. urgent delivery, partial quantities ok...',
+                                border: InputBorder.none,
+                                enabledBorder: InputBorder.none,
+                                focusedBorder: InputBorder.none,
+                                filled: false,
+                                contentPadding: EdgeInsets.zero,
+                                hintStyle: TextStyle(
+                                    color: AppColors.textHint, fontSize: 13),
                               ),
                             ),
                           ],
                         ),
                       ),
-                      const SizedBox(height: AppTheme.spacingMD),
+                      const SizedBox(height: 16),
 
-                      // ── Total Card ──────────────────────────────────────
+                      // Section header
+                      const Padding(
+                        padding: EdgeInsets.only(bottom: 10),
+                        child: Text('Ordered Medicines',
+                            style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.textDark)),
+                      ),
+
+                      // Items
+                      ...items.map((item) => OrderItemRow(
+                            item: item,
+                            onRemove: () => context
+                                .read<OrderProvider>()
+                                .removeFromOrder(item.medicine.id ?? 0),
+                          )),
+
+                      const SizedBox(height: 16),
+
+                      // Total card
                       Container(
-                        padding: const EdgeInsets.all(AppTheme.spacingMD),
+                        padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(
-                          color: AppTheme.cardBg,
-                          borderRadius:
-                              BorderRadius.circular(AppTheme.radiusLG),
+                          color: AppColors.surface,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: AppColors.divider),
                           boxShadow: AppTheme.cardShadow,
                         ),
                         child: Column(
                           children: [
                             _SummaryRow(
+                              label: 'Items',
+                              value:
+                                  '${items.fold(0, (s, i) => s + i.quantity)} units',
+                            ),
+                            const SizedBox(height: 8),
+                            _SummaryRow(
                               label: 'Subtotal',
                               value:
                                   'Rs. ${provider.currentOrderTotal.toStringAsFixed(0)}',
                             ),
-                            const Divider(color: AppTheme.divider, height: 20),
+                            const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 10),
+                              child: Divider(
+                                  color: AppColors.divider, height: 1),
+                            ),
                             Row(
-                              mainAxisAlignment:
-                                  MainAxisAlignment.spaceBetween,
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                const Text(
-                                  'Total',
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w800,
-                                    color: AppTheme.textPrimary,
+                                const Text('Order Total',
+                                    style: TextStyle(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppColors.textDark)),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 14, vertical: 8),
+                                  decoration: BoxDecoration(
+                                    gradient: AppTheme.primaryGradient,
+                                    borderRadius: BorderRadius.circular(10),
                                   ),
-                                ),
-                                Text(
-                                  'Rs. ${provider.currentOrderTotal.toStringAsFixed(0)}',
-                                  style: const TextStyle(
-                                    fontSize: 20,
-                                    fontWeight: FontWeight.w900,
-                                    color: AppTheme.primary,
+                                  child: Text(
+                                    'Rs. ${provider.currentOrderTotal.toStringAsFixed(0)}',
+                                    style: const TextStyle(
+                                        fontSize: 18,
+                                        fontWeight: FontWeight.w800,
+                                        color: Colors.white),
                                   ),
                                 ),
                               ],
@@ -189,25 +333,25 @@ class OrderSummaryScreen extends StatelessWidget {
                       ),
                     ],
                   ),
-                ),
+          ),
+        ],
+      ),
 
-                // ── Save Button ─────────────────────────────────────────
-                Container(
-                  padding: const EdgeInsets.all(AppTheme.spacingLG),
-                  decoration: const BoxDecoration(
-                    color: AppTheme.cardBg,
-                    border: Border(
-                        top: BorderSide(
-                            color: AppTheme.divider, width: 1)),
-                  ),
-                  child: PrimaryButton(
-                    label: 'Save Order',
-                    icon: Icons.save_rounded,
-                    onPressed: () => _saveOrder(context),
-                  ),
-                ),
-              ],
-            ),
+      bottomNavigationBar: items.isNotEmpty
+          ? Container(
+              padding: EdgeInsets.fromLTRB(
+                  20, 12, 20, MediaQuery.of(context).padding.bottom + 12),
+              decoration: const BoxDecoration(
+                color: AppColors.surface,
+                border: Border(top: BorderSide(color: AppColors.divider)),
+              ),
+              child: PrimaryButton(
+                label: 'Save Order',
+                icon: Icons.check_circle_outline_rounded,
+                onPressed: _saveOrder,
+              ),
+            )
+          : null,
     );
   }
 }
@@ -215,7 +359,6 @@ class OrderSummaryScreen extends StatelessWidget {
 class _SummaryRow extends StatelessWidget {
   final String label;
   final String value;
-
   const _SummaryRow({required this.label, required this.value});
 
   @override
@@ -224,13 +367,12 @@ class _SummaryRow extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         Text(label,
-            style: const TextStyle(
-                fontSize: 14, color: AppTheme.textSecondary)),
+            style: const TextStyle(fontSize: 13, color: AppColors.textLight)),
         Text(value,
             style: const TextStyle(
-                fontSize: 14,
+                fontSize: 13,
                 fontWeight: FontWeight.w600,
-                color: AppTheme.textPrimary)),
+                color: AppColors.textDark)),
       ],
     );
   }
@@ -240,60 +382,36 @@ class _EmptyCart extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(AppTheme.spacingXXL),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 80,
-              height: 80,
-              decoration: BoxDecoration(
-                color: AppTheme.primaryLight,
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                Icons.shopping_cart_outlined,
-                size: 36,
-                color: AppTheme.primary,
-              ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 80,
+            height: 80,
+            decoration: const BoxDecoration(
+              color: AppColors.primarySurface,
+              shape: BoxShape.circle,
             ),
-            const SizedBox(height: AppTheme.spacingLG),
-            const Text(
-              'No items yet',
+            child: const Icon(Icons.shopping_cart_outlined,
+                size: 38, color: AppColors.primary),
+          ),
+          const SizedBox(height: 20),
+          const Text('Cart is empty',
               style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-                color: AppTheme.textPrimary,
-              ),
-            ),
-            const SizedBox(height: AppTheme.spacingXS),
-            const Text(
-              'Go back and add medicines to your order',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 14,
-                color: AppTheme.textSecondary,
-              ),
-            ),
-            const SizedBox(height: AppTheme.spacingXL),
-            OutlinedButton.icon(
-              onPressed: () => Navigator.of(context).pop(),
-              icon: const Icon(Icons.add_rounded),
-              label: const Text('Add Medicines'),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: AppTheme.primary,
-                side: const BorderSide(color: AppTheme.primary),
-                shape: RoundedRectangleBorder(
-                  borderRadius:
-                      BorderRadius.circular(AppTheme.radiusMD),
-                ),
-                padding: const EdgeInsets.symmetric(
-                    horizontal: 24, vertical: 12),
-              ),
-            ),
-          ],
-        ),
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textDark)),
+          const SizedBox(height: 6),
+          const Text('Go back and add medicines to your order',
+              style: TextStyle(fontSize: 13, color: AppColors.textLight),
+              textAlign: TextAlign.center),
+          const SizedBox(height: 24),
+          OutlinedButton.icon(
+            onPressed: () => Navigator.of(context).pop(),
+            icon: const Icon(Icons.add_rounded),
+            label: const Text('Add Medicines'),
+          ),
+        ],
       ),
     );
   }

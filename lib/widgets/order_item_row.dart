@@ -1,6 +1,3 @@
-// lib/widgets/order_item_row.dart
-// Reusable row widget for displaying an order item in summaries
-
 import 'package:flutter/material.dart';
 import '../models/order_item.dart';
 import '../utils/app_theme.dart';
@@ -13,32 +10,40 @@ class OrderItemRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+    final color = AppTheme.getCategoryColor(item.medicine.category);
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceVariant,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.divider),
+      ),
       child: Row(
         children: [
           // Quantity badge
           Container(
-            width: 36,
-            height: 36,
+            width: 40,
+            height: 40,
             decoration: BoxDecoration(
-              color: AppTheme.primaryLight,
-              borderRadius: BorderRadius.circular(AppTheme.radiusSM),
+              color: color.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(10),
             ),
             child: Center(
               child: Text(
                 '×${item.quantity}',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
-                  color: AppTheme.primary,
+                  color: color,
                 ),
               ),
             ),
           ),
           const SizedBox(width: 12),
 
-          // Medicine name
+          // Medicine info
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -48,14 +53,17 @@ class OrderItemRow extends StatelessWidget {
                   style: const TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
-                    color: AppTheme.textPrimary,
+                    color: AppColors.textDark,
                   ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
+                const SizedBox(height: 2),
                 Text(
                   'Rs. ${item.medicine.price.toStringAsFixed(0)} / ${item.medicine.unit}',
                   style: const TextStyle(
-                    fontSize: 12,
-                    color: AppTheme.textSecondary,
+                    fontSize: 11,
+                    color: AppColors.textLight,
                   ),
                 ),
               ],
@@ -63,16 +71,22 @@ class OrderItemRow extends StatelessWidget {
           ),
 
           // Subtotal
-          Text(
-            'Rs. ${item.subtotal.toStringAsFixed(0)}',
-            style: const TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
-              color: AppTheme.textPrimary,
+          SizedBox(
+            width: 72,
+            child: Text(
+              'Rs. ${item.subtotal.toStringAsFixed(0)}',
+              textAlign: TextAlign.end,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textDark,
+              ),
             ),
           ),
 
-          // Optional remove button
+          // Remove button
           if (onRemove != null) ...[
             const SizedBox(width: 8),
             GestureDetector(
@@ -81,13 +95,13 @@ class OrderItemRow extends StatelessWidget {
                 width: 28,
                 height: 28,
                 decoration: BoxDecoration(
-                  color: AppTheme.error.withOpacity(0.08),
-                  shape: BoxShape.circle,
+                  color: AppColors.errorLight,
+                  borderRadius: BorderRadius.circular(8),
                 ),
                 child: const Icon(
-                  Icons.close_rounded,
-                  size: 16,
-                  color: AppTheme.error,
+                  Icons.delete_outline_rounded,
+                  size: 15,
+                  color: AppColors.error,
                 ),
               ),
             ),

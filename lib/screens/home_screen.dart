@@ -1,410 +1,660 @@
-
-// lib/screens/home_screen.dart
-// Home Screen: enter store name and start a new order
-
 import 'package:flutter/material.dart';
+import 'package:flutter_animate/flutter_animate.dart';
+import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
+import '../models/customer.dart';
+import '../models/order.dart';
+import '../providers/auth_provider.dart';
+import '../providers/customer_provider.dart';
 import '../providers/order_provider.dart';
 import '../utils/app_theme.dart';
-import '../widgets/primary_button.dart';
-import 'medicine_list_screen.dart';
-import 'daily_summary_screen.dart';
+import '../widgets/skeleton_card.dart';
+import 'medicines/medicine_list_screen.dart';
+import 'orders/order_detail_screen.dart';
 
 class HomeScreen extends StatefulWidget {
-const HomeScreen({super.key});
+  const HomeScreen({super.key});
 
-@override
-State<HomeScreen> createState() => _HomeScreenState();
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-final _storeController = TextEditingController();
-final _formKey = GlobalKey<FormState>();
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      context.read<OrderProvider>().initialize();
+    });
+  }
 
-@override
-void dispose() {
-_storeController.dispose();
-super.dispose();
+  void _startOrder(Customer customer) {
+    context.read<OrderProvider>().startOrder(customer.name, customerId: customer.id);
+    Navigator.push(context,
+        MaterialPageRoute(builder: (_) => const MedicineListScreen(isOrderMode: true)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final auth   = context.watch<AuthProvider>();
+    final orders = context.watch<OrderProvider>();
+    final now    = DateTime.now();
+
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      body: RefreshIndicator(
+        onRefresh: orders.initialize,
+        color: AppColors.primary,
+        child: CustomScrollView(
+          slivers: [
+            SliverToBoxAdapter(
+              child: _Header(
+                greeting: _greeting(now.hour),
+                userName: auth.userName,
+                userInitials: auth.userInitials,
+                date: DateFormat('EEEE, d MMM').format(now),
+                ordersToday: orders.dailyOrders.length,
+                totalSales: orders.dailyTotal,
+                storeCount: orders.dailyStoreCount,
+                isLoading: orders.isLoading,
+                dailyTarget: auth.dailyTarget,
+              ).animate().fadeIn(duration: 400.ms),
+            ),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                child: _NewOrderCard(
+                  onStart: _startOrder,
+                ).animate().fadeIn(delay: 100.ms).slideY(begin: 0.1, end: 0),
+              ),
+            ),
+            if (orders.isLoading)
+              SliverPadding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                sliver: SliverList(
+                  delegate: SliverChildBuilderDelegate(
+                    (_, __) => const Padding(
+                        padding: EdgeInsets.only(bottom: 10), child: SkeletonCard(height: 80)),
+                    childCount: 3,
+                  ),
+                ),
+              )
+            else if (orders.dailyOrders.isNotEmpty) ...[
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                sliver: SliverToBoxAdapter(
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text('Today\'s Orders',
+                          style: TextStyle(
+                              fontSize: 17, fontWeight: FontWeight.w700, color: AppColors.textDark)),
+                      Text('${orders.dailyOrders.length} order${orders.dailyOrders.length != 1 ? 's' : ''}',
+                          style: const TextStyle(fontSize: 13, color: AppColors.textLight)),
+                    ],
+                  ),
+                ),
+              ),
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                sliver: SliverList(
+                  delegate: SliverChildBuilderDelegate(
+                    (ctx, i) {
+                      final o = orders.dailyOrders.reversed.toList()[i];
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: _OrderCard(
+                          order: o,
+                          onTap: () => Navigator.push(ctx,
+                              MaterialPageRoute(builder: (_) => OrderDetailScreen(orderId: o.id!))),
+                        ).animate().fadeIn(delay: Duration(milliseconds: 150 + i * 50)),
+                      );
+                    },
+                    childCount: orders.dailyOrders.length,
+                  ),
+                ),
+              ),
+            ] else
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 40),
+                  child: _EmptyState()
+                      .animate().fadeIn(delay: 200.ms),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _greeting(int hour) {
+    if (hour < 12) return 'Good morning';
+    if (hour < 17) return 'Good afternoon';
+    return 'Good evening';
+  }
 }
 
-void _startOrder() {
-if (!_formKey.currentState!.validate()) return;
+// ── Header ────────────────────────────────────────────────────────────────────
 
-final provider = context.read<OrderProvider>();
-provider.startOrder(_storeController.text);
+class _Header extends StatelessWidget {
+  final String greeting, userName, userInitials, date;
+  final int ordersToday, storeCount;
+  final double totalSales, dailyTarget;
+  final bool isLoading;
 
-Navigator.of(context).push(
-MaterialPageRoute(builder: (_) => const MedicineListScreen()),
-);
+  const _Header({
+    required this.greeting,
+    required this.userName,
+    required this.userInitials,
+    required this.date,
+    required this.ordersToday,
+    required this.totalSales,
+    required this.storeCount,
+    required this.isLoading,
+    required this.dailyTarget,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final progress = dailyTarget > 0
+        ? (totalSales / dailyTarget).clamp(0.0, 1.0)
+        : 0.0;
+
+    return Container(
+      decoration: const BoxDecoration(gradient: AppTheme.headerGradient),
+      child: SafeArea(
+        bottom: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+              child: Row(
+                children: [
+                  Container(
+                    width: 36, height: 36,
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: Colors.white.withValues(alpha: 0.25)),
+                    ),
+                    child: const Icon(Icons.local_pharmacy_rounded, color: Colors.white, size: 18),
+                  ),
+                  const SizedBox(width: 10),
+                  const Text('MediQuick',
+                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Colors.white)),
+                  const Spacer(),
+                  Container(
+                    width: 40, height: 40,
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.2),
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white.withValues(alpha: 0.4), width: 1.5),
+                    ),
+                    child: Center(
+                      child: Text(userInitials,
+                          style: const TextStyle(
+                              fontSize: 13, fontWeight: FontWeight.w800, color: Colors.white)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('$greeting,',
+                      style: TextStyle(fontSize: 14, color: Colors.white.withValues(alpha: 0.75))),
+                  const SizedBox(height: 2),
+                  Text(userName.isNotEmpty ? userName : 'Salesman',
+                      style: const TextStyle(
+                          fontSize: 26, fontWeight: FontWeight.w800, color: Colors.white, letterSpacing: -0.5)),
+                  const SizedBox(height: 4),
+                  Text(date,
+                      style: TextStyle(fontSize: 13, color: Colors.white.withValues(alpha: 0.65))),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+              child: isLoading
+                  ? const SkeletonStatRow()
+                  : Row(
+                      children: [
+                        _StatPill(icon: Icons.receipt_long_rounded,
+                            value: ordersToday.toString(), label: 'Orders'),
+                        const SizedBox(width: 10),
+                        _StatPill(icon: Icons.store_rounded,
+                            value: storeCount.toString(), label: 'Stores'),
+                        const SizedBox(width: 10),
+                        _StatPill(icon: Icons.payments_rounded,
+                            value: 'Rs. ${totalSales.toStringAsFixed(0)}',
+                            label: 'Total', flex: 2),
+                      ],
+                    ),
+            ),
+            if (dailyTarget > 0)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text('Daily Target',
+                            style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.75),
+                                fontSize: 11, fontWeight: FontWeight.w500)),
+                        Text(
+                          '${(progress * 100).toStringAsFixed(0)}%  ·  Rs. ${dailyTarget.toStringAsFixed(0)}',
+                          style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.9),
+                              fontSize: 11, fontWeight: FontWeight.w600),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: LinearProgressIndicator(
+                        value: progress,
+                        backgroundColor: Colors.white.withValues(alpha: 0.2),
+                        valueColor: const AlwaysStoppedAnimation(Colors.white),
+                        minHeight: 7,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            Container(
+              height: 28,
+              margin: const EdgeInsets.only(top: 18),
+              decoration: const BoxDecoration(
+                color: AppColors.background,
+                borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
-@override
-Widget build(BuildContext context) {
-final dailyOrders = context.watch<OrderProvider>().dailyOrders;
+class _StatPill extends StatelessWidget {
+  final IconData icon;
+  final String value, label;
+  final int flex;
+  const _StatPill({required this.icon, required this.value, required this.label, this.flex = 1});
 
-return Scaffold(
-backgroundColor: AppTheme.surface,
-body: SafeArea(
-child: SingleChildScrollView(
-padding: const EdgeInsets.symmetric(
-horizontal: AppTheme.spacingLG,
-vertical: AppTheme.spacingMD,
-),
-child: Column(
-crossAxisAlignment: CrossAxisAlignment.start,
-children: [
-// Top bar
-Row(
-mainAxisAlignment: MainAxisAlignment.spaceBetween,
-children: [
-Row(
-children: [
-Container(
-width: 38,
-height: 38,
-decoration: BoxDecoration(
-gradient: const LinearGradient(
-colors: [AppTheme.primary, Color(0xFF00C9A7)],
-),
-borderRadius: BorderRadius.circular(10),
-),
-child: const Icon(
-Icons.local_pharmacy_rounded,
-color: Colors.white,
-size: 20,
-),
-),
-const SizedBox(width: 10),
-const Text(
-'MediQuick',
-style: TextStyle(
-fontSize: 18,
-fontWeight: FontWeight.w800,
-color: AppTheme.textPrimary,
-),
-),
-],
-),
-
-GestureDetector(
-onTap: () => Navigator.of(context).push(
-MaterialPageRoute(
-builder: (_) => const DailySummaryScreen()),
-),
-child: Container(
-padding: const EdgeInsets.symmetric(
-horizontal: 12, vertical: 8),
-decoration: BoxDecoration(
-color: AppTheme.primaryLight,
-borderRadius:
-BorderRadius.circular(AppTheme.radiusCircle),
-),
-child: Row(
-children: [
-const Icon(Icons.bar_chart_rounded,
-color: AppTheme.primary, size: 18),
-const SizedBox(width: 6),
-Text(
-'Daily (${dailyOrders.length})',
-style: const TextStyle(
-fontSize: 13,
-fontWeight: FontWeight.w600,
-color: AppTheme.primary,
-),
-),
-],
-),
-),
-),
-],
-),
-
-const SizedBox(height: AppTheme.spacingXXL),
-
-Text(
-'New Order',
-style: Theme.of(context).textTheme.displayLarge,
-),
-const SizedBox(height: AppTheme.spacingXS),
-const Text(
-'Enter the medical store name to get started',
-style: TextStyle(
-fontSize: 15,
-color: AppTheme.textSecondary,
-height: 1.4),
-),
-
-const SizedBox(height: AppTheme.spacingXL),
-
-// Order Card
-Container(
-padding: const EdgeInsets.all(AppTheme.spacingLG),
-decoration: BoxDecoration(
-color: AppTheme.cardBg,
-borderRadius: BorderRadius.circular(AppTheme.radiusXL),
-boxShadow: AppTheme.cardShadow,
-),
-child: Form(
-key: _formKey,
-child: Column(
-crossAxisAlignment: CrossAxisAlignment.start,
-children: [
-const Text(
-'Medical Store Name',
-style: TextStyle(
-fontSize: 13,
-fontWeight: FontWeight.w600,
-color: AppTheme.textPrimary,
-),
-),
-const SizedBox(height: AppTheme.spacingXS),
-TextFormField(
-controller: _storeController,
-textCapitalization: TextCapitalization.words,
-textInputAction: TextInputAction.done,
-onFieldSubmitted: (_) => _startOrder(),
-decoration: const InputDecoration(
-hintText: 'e.g. Al-Shifa Pharmacy',
-prefixIcon:
-Icon(Icons.store_rounded, size: 20),
-),
-validator: (val) {
-if (val == null || val.trim().isEmpty) {
-return 'Please enter a store name';
-}
-return null;
-},
-),
-const SizedBox(height: AppTheme.spacingLG),
-PrimaryButton(
-label: 'Start Order',
-icon: Icons.arrow_forward_rounded,
-onPressed: _startOrder,
-),
-],
-),
-),
-),
-
-const SizedBox(height: AppTheme.spacingXL),
-
-_StatsRow(ordersToday: dailyOrders.length),
-
-const SizedBox(height: AppTheme.spacingXL),
-
-if (dailyOrders.isNotEmpty) ...[
-Row(
-mainAxisAlignment: MainAxisAlignment.spaceBetween,
-children: [
-const Text(
-'Recent Orders',
-style: TextStyle(
-fontSize: 16,
-fontWeight: FontWeight.w700,
-color: AppTheme.textPrimary,
-),
-),
-GestureDetector(
-onTap: () => Navigator.of(context).push(
-MaterialPageRoute(
-builder: (_) => const DailySummaryScreen()),
-),
-child: const Text(
-'View all',
-style: TextStyle(
-fontSize: 13,
-color: AppTheme.primary,
-fontWeight: FontWeight.w600,
-),
-),
-),
-],
-),
-
-const SizedBox(height: AppTheme.spacingMD),
-
-...dailyOrders.reversed.take(3).map(
-(order) => _RecentOrderCard(
-storeName: order.storeName,
-itemCount: order.totalItems,
-total: order.totalPrice,
-),
-),
-],
-
-const SizedBox(height: 32),
-],
-),
-),
-),
-);
-}
+  @override
+  Widget build(BuildContext context) => Expanded(
+        flex: flex,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
+          ),
+          child: Row(
+            children: [
+              Icon(icon, color: Colors.white, size: 13),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(value,
+                        style: const TextStyle(
+                            fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white),
+                        maxLines: 1, overflow: TextOverflow.ellipsis),
+                    Text(label,
+                        style: TextStyle(fontSize: 9, color: Colors.white.withValues(alpha: 0.7))),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
 }
 
-// Stats Row
-class _StatsRow extends StatelessWidget {
-final int ordersToday;
-const _StatsRow({required this.ordersToday});
+// ── New Order Card ────────────────────────────────────────────────────────────
 
-@override
-Widget build(BuildContext context) {
-final dailyTotal = context.watch<OrderProvider>().dailyTotal;
+class _NewOrderCard extends StatefulWidget {
+  final void Function(Customer) onStart;
+  const _NewOrderCard({required this.onStart});
 
-return Row(
-children: [
-Expanded(
-child: _StatCard(
-icon: Icons.receipt_long_rounded,
-label: 'Orders Today',
-value: ordersToday.toString(),
-color: AppTheme.primary,
-),
-),
-const SizedBox(width: AppTheme.spacingMD),
-Expanded(
-child: _StatCard(
-icon: Icons.payments_rounded,
-label: 'Total Sales',
-value: 'Rs. ${dailyTotal.toStringAsFixed(0)}',
-color: AppTheme.accent,
-),
-),
-],
-);
-}
+  @override
+  State<_NewOrderCard> createState() => _NewOrderCardState();
 }
 
-class _StatCard extends StatelessWidget {
-final IconData icon;
-final String label;
-final String value;
-final Color color;
+class _NewOrderCardState extends State<_NewOrderCard> {
+  final _searchCtrl = TextEditingController();
+  Customer? _selected;
 
-const _StatCard({
-required this.icon,
-required this.label,
-required this.value,
-required this.color,
-});
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
 
-@override
-Widget build(BuildContext context) {
-return Container(
-padding: const EdgeInsets.all(AppTheme.spacingMD),
-decoration: BoxDecoration(
-color: AppTheme.cardBg,
-borderRadius: BorderRadius.circular(AppTheme.radiusLG),
-boxShadow: AppTheme.cardShadow,
-),
-child: Column(
-crossAxisAlignment: CrossAxisAlignment.start,
-children: [
-Container(
-width: 36,
-height: 36,
-decoration: BoxDecoration(
-color: color.withOpacity(0.1),
-borderRadius: BorderRadius.circular(10),
-),
-child: Icon(icon, color: color, size: 18),
-),
-const SizedBox(height: 10),
-Text(
-value,
-style: const TextStyle(
-fontSize: 18,
-fontWeight: FontWeight.w800,
-color: AppTheme.textPrimary,
-),
-),
-const SizedBox(height: 2),
-Text(
-label,
-style: const TextStyle(
-fontSize: 12,
-color: AppTheme.textSecondary,
-),
-),
-],
-),
-);
+  List<Customer> _filtered(List<Customer> all) {
+    final q = _searchCtrl.text.trim().toLowerCase();
+    if (q.isEmpty) return [];
+    return all.where((c) => c.name.toLowerCase().contains(q)).take(5).toList();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: AppTheme.cardShadow,
+        border: Border.all(color: AppColors.divider),
+      ),
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 42, height: 42,
+                decoration: BoxDecoration(
+                  gradient: AppTheme.accentGradient,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(Icons.add_business_rounded, color: Colors.white, size: 20),
+              ),
+              const SizedBox(width: 12),
+              const Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('New Order',
+                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.textDark)),
+                  Text('Search and select a customer',
+                      style: TextStyle(fontSize: 12, color: AppColors.textLight)),
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          const Divider(color: AppColors.dividerLight, height: 1),
+          const SizedBox(height: 16),
+
+          if (_selected != null) ...[
+            // ── Selected customer chip ──
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFEFF6FF),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppColors.primary.withValues(alpha: 0.3)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.store_rounded, size: 18, color: AppColors.primary),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(_selected!.name,
+                            style: const TextStyle(
+                                fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.textDark),
+                            maxLines: 1, overflow: TextOverflow.ellipsis),
+                        if (_selected!.city.isNotEmpty)
+                          Text(_selected!.city,
+                              style: const TextStyle(fontSize: 12, color: AppColors.textLight)),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => setState(() { _selected = null; _searchCtrl.clear(); }),
+                    icon: const Icon(Icons.close_rounded, size: 18, color: AppColors.textLight),
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(),
+                  ),
+                ],
+              ),
+            ),
+          ] else ...[
+            // ── Search field ──
+            TextField(
+              controller: _searchCtrl,
+              textCapitalization: TextCapitalization.words,
+              textInputAction: TextInputAction.search,
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(
+                hintText: 'Search customer name…',
+                prefixIcon: Icon(Icons.search_rounded, size: 20),
+              ),
+            ),
+            Consumer<CustomerProvider>(
+              builder: (_, prov, __) {
+                final results = _filtered(prov.customers);
+                final query = _searchCtrl.text.trim();
+
+                if (query.isEmpty) return const SizedBox.shrink();
+
+                if (results.isEmpty) {
+                  return const Padding(
+                    padding: EdgeInsets.only(top: 10),
+                    child: Row(
+                      children: [
+                        Icon(Icons.info_outline_rounded, size: 16, color: AppColors.textLight),
+                        SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'No customers found. Add one in the Customers tab.',
+                            style: TextStyle(fontSize: 12, color: AppColors.textLight),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }
+
+                return Container(
+                  margin: const EdgeInsets.only(top: 8),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppColors.divider),
+                    boxShadow: AppTheme.cardShadow,
+                  ),
+                  child: Column(
+                    children: results.map((c) {
+                      final isLast = c == results.last;
+                      return InkWell(
+                        onTap: () => setState(() { _selected = c; _searchCtrl.clear(); }),
+                        borderRadius: BorderRadius.vertical(
+                          top: c == results.first ? const Radius.circular(12) : Radius.zero,
+                          bottom: isLast ? const Radius.circular(12) : Radius.zero,
+                        ),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                          decoration: BoxDecoration(
+                            border: isLast ? null : const Border(
+                                bottom: BorderSide(color: AppColors.dividerLight)),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(Icons.store_outlined, size: 16, color: AppColors.textLight),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(c.name,
+                                    style: const TextStyle(
+                                        fontSize: 14, fontWeight: FontWeight.w600,
+                                        color: AppColors.textDark)),
+                              ),
+                              if (c.city.isNotEmpty)
+                                Text(c.city,
+                                    style: const TextStyle(fontSize: 12, color: AppColors.textLight)),
+                            ],
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                );
+              },
+            ),
+          ],
+
+          const SizedBox(height: 14),
+          SizedBox(
+            width: double.infinity,
+            height: 50,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: _selected != null
+                    ? AppTheme.primaryGradient
+                    : const LinearGradient(colors: [AppColors.divider, AppColors.divider]),
+                borderRadius: BorderRadius.circular(14),
+                boxShadow: _selected != null ? AppTheme.buttonShadow : [],
+              ),
+              child: ElevatedButton.icon(
+                onPressed: _selected != null ? () => widget.onStart(_selected!) : null,
+                icon: const Icon(Icons.arrow_forward_rounded, size: 18, color: Colors.white),
+                label: const Text('Start Order',
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Colors.white)),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.transparent,
+                  shadowColor: Colors.transparent,
+                  disabledBackgroundColor: Colors.transparent,
+                  disabledForegroundColor: Colors.white54,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
+
+// ── Order Card ────────────────────────────────────────────────────────────────
+
+class _OrderCard extends StatelessWidget {
+  final Order order;
+  final VoidCallback onTap;
+  const _OrderCard({required this.order, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final o = order;
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppColors.divider),
+          boxShadow: AppTheme.cardShadow,
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 44, height: 44,
+              decoration: BoxDecoration(
+                color: AppColors.primarySurface,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Icon(Icons.store_rounded, color: AppColors.primary, size: 22),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(o.storeName,
+                      style: const TextStyle(
+                          fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.textDark),
+                      maxLines: 1, overflow: TextOverflow.ellipsis),
+                  const SizedBox(height: 3),
+                  Text(
+                    o.invoiceNo.isNotEmpty
+                        ? o.invoiceNo
+                        : '${o.items.length} item${o.items.length != 1 ? 's' : ''}',
+                    style: const TextStyle(fontSize: 12, color: AppColors.textLight),
+                  ),
+                ],
+              ),
+            ),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text('Rs. ${o.totalAmount.toStringAsFixed(0)}',
+                    style: const TextStyle(
+                        fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.primary)),
+                const SizedBox(height: 4),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: AppColors.successLight,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(o.status.label,
+                      style: const TextStyle(
+                          fontSize: 10, fontWeight: FontWeight.w700, color: AppColors.success)),
+                ),
+              ],
+            ),
+            const SizedBox(width: 6),
+            const Icon(Icons.chevron_right_rounded, color: AppColors.textLight, size: 18),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
-// Recent Order Card
-class _RecentOrderCard extends StatelessWidget {
-final String storeName;
-final int itemCount;
-final double total;
+// ── Empty State ───────────────────────────────────────────────────────────────
 
-const _RecentOrderCard({
-required this.storeName,
-required this.itemCount,
-required this.total,
-});
-
-@override
-Widget build(BuildContext context) {
-return Container(
-margin: const EdgeInsets.only(bottom: AppTheme.spacingSM),
-padding: const EdgeInsets.symmetric(
-horizontal: AppTheme.spacingMD,
-vertical: 12,
-),
-decoration: BoxDecoration(
-color: AppTheme.cardBg,
-borderRadius: BorderRadius.circular(AppTheme.radiusMD),
-border: Border.all(
-color: AppTheme.divider,
-width: 1,
-),
-boxShadow: AppTheme.cardShadow,
-),
-child: Row(
-children: [
-Container(
-width: 40,
-height: 40,
-decoration: BoxDecoration(
-color: AppTheme.primaryLight,
-borderRadius: BorderRadius.circular(10),
-),
-child: const Icon(Icons.store_rounded,
-color: AppTheme.primary, size: 20),
-),
-const SizedBox(width: 12),
-Expanded(
-child: Column(
-crossAxisAlignment: CrossAxisAlignment.start,
-children: [
-Text(
-storeName,
-style: const TextStyle(
-fontSize: 14,
-fontWeight: FontWeight.w600,
-color: AppTheme.textPrimary,
-),
-),
-Text(
-'$itemCount items',
-style: const TextStyle(
-fontSize: 12,
-color: AppTheme.textSecondary,
-),
-),
-],
-),
-),
-Text(
-'Rs. ${total.toStringAsFixed(0)}',
-style: const TextStyle(
-fontSize: 14,
-fontWeight: FontWeight.w700,
-color: AppTheme.primary,
-),
-),
-],
-),
-);
-}
+class _EmptyState extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: AppColors.primarySurface,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppColors.primaryBorder),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 44, height: 44,
+              decoration: BoxDecoration(
+                color: AppColors.primary.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Icon(Icons.lightbulb_outline_rounded, color: AppColors.primary, size: 22),
+            ),
+            const SizedBox(width: 14),
+            const Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('No orders yet today',
+                      style: TextStyle(
+                          fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.primary)),
+                  SizedBox(height: 2),
+                  Text('Enter a store name above to start your first order.',
+                      style: TextStyle(fontSize: 12, color: AppColors.textMedium, height: 1.4)),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
 }

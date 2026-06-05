@@ -43,3 +43,21 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Backend — never commit secrets or dependencies
+backend/.env
+backend/node_modules/
+backend/build/
+
+# Firebase — contains sensitive API keys
+android/app/google-services.json
+ios/Runner/GoogleService-Info.plist
+backend/serviceAccountKey.json
+backend/*.pdf
+
+# Android build artifacts
+android/build/
+android/app/build/
+
+# Claude AI memory
+.claude/

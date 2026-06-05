@@ -1,12 +1,9 @@
-// lib/screens/product_detail_screen.dart
-// Shows medicine details with +/- quantity selector and "Add to Order" button
-
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../models/medicine.dart';
 import '../providers/order_provider.dart';
 import '../utils/app_theme.dart';
-import '../widgets/primary_button.dart';
 
 class ProductDetailScreen extends StatefulWidget {
   final Medicine medicine;
@@ -18,269 +15,485 @@ class ProductDetailScreen extends StatefulWidget {
 
 class _ProductDetailScreenState extends State<ProductDetailScreen> {
   int _quantity = 1;
+  final _qtyCtrl = TextEditingController(text: '1');
 
-  void _increment() => setState(() => _quantity++);
+  @override
+  void initState() {
+    super.initState();
+    final existing =
+        context.read<OrderProvider>().getQuantityInOrder(widget.medicine.id ?? 0);
+    if (existing > 0) {
+      _quantity = existing;
+      _qtyCtrl.text = existing.toString();
+    }
+  }
+
+  @override
+  void dispose() {
+    _qtyCtrl.dispose();
+    super.dispose();
+  }
+
+  void _increment() {
+    HapticFeedback.lightImpact();
+    setState(() {
+      _quantity++;
+      _qtyCtrl.text = _quantity.toString();
+    });
+  }
+
   void _decrement() {
-    if (_quantity > 1) setState(() => _quantity--);
+    if (_quantity <= 1) return;
+    HapticFeedback.lightImpact();
+    setState(() {
+      _quantity--;
+      _qtyCtrl.text = _quantity.toString();
+    });
+  }
+
+  void _onQtyChanged(String val) {
+    final n = int.tryParse(val);
+    if (n != null && n >= 1) setState(() => _quantity = n);
   }
 
   void _addToOrder() {
+    HapticFeedback.mediumImpact();
     final provider = context.read<OrderProvider>();
     provider.addToOrder(widget.medicine, _quantity);
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        backgroundColor: AppTheme.success,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppTheme.radiusMD)),
-        margin: const EdgeInsets.all(AppTheme.spacingMD),
-        content: Row(
-          children: [
-            const Icon(Icons.check_circle_rounded,
-                color: Colors.white, size: 18),
-            const SizedBox(width: 8),
-            Text(
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      backgroundColor: AppColors.success,
+      content: Row(
+        children: [
+          const Icon(Icons.check_circle_rounded,
+              color: Colors.white, size: 18),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
               '${widget.medicine.name} added to order',
               style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w600,
-                fontSize: 13,
-              ),
+                  color: Colors.white, fontWeight: FontWeight.w600),
             ),
-          ],
-        ),
-        duration: const Duration(seconds: 2),
+          ),
+        ],
       ),
-    );
+      duration: const Duration(seconds: 2),
+      margin: const EdgeInsets.all(16),
+      shape:
+          RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    ));
 
     Navigator.of(context).pop();
   }
 
   @override
-  void initState() {
-    super.initState();
-    // Pre-fill quantity if medicine already in order
-    final provider = context.read<OrderProvider>();
-    final existingQty = provider.getQuantityInOrder(widget.medicine.id);
-    if (existingQty > 0) _quantity = existingQty;
-  }
-
-  @override
   Widget build(BuildContext context) {
     final isInOrder =
-        context.watch<OrderProvider>().isInOrder(widget.medicine.id);
+        context.watch<OrderProvider>().isInOrder(widget.medicine.id ?? 0);
+    final color = AppTheme.getCategoryColor(widget.medicine.category);
+    final icon = AppTheme.getCategoryIcon(widget.medicine.category);
     final subtotal = widget.medicine.price * _quantity;
 
     return Scaffold(
-      backgroundColor: AppTheme.surface,
-      appBar: AppBar(
-        title: const Text('Medicine Detail'),
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(AppTheme.spacingLG),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // ── Hero Card ────────────────────────────────────────────────
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(AppTheme.spacingLG),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [AppTheme.primary, Color(0xFF1B96E8)],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                borderRadius: BorderRadius.circular(AppTheme.radiusXL),
-                boxShadow: AppTheme.buttonShadow,
+      backgroundColor: AppColors.background,
+      body: Column(
+        children: [
+          // Gradient header
+          Container(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  AppColors.primaryDark,
+                  color.withValues(alpha: 0.9)
+                ],
               ),
+            ),
+            child: SafeArea(
+              bottom: false,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Container(
-                    width: 56,
-                    height: 56,
-                    decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(0.2),
-                      borderRadius: BorderRadius.circular(AppTheme.radiusMD),
-                    ),
-                    child: const Icon(
-                      Icons.medication_rounded,
-                      color: Colors.white,
-                      size: 28,
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 8, 16, 0),
+                    child: IconButton(
+                      icon: const Icon(Icons.arrow_back_ios_new_rounded,
+                          color: Colors.white, size: 20),
+                      onPressed: () => Navigator.of(context).pop(),
                     ),
                   ),
-                  const SizedBox(height: AppTheme.spacingMD),
-                  Text(
-                    widget.medicine.name,
-                    style: const TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w800,
-                      color: Colors.white,
-                      height: 1.2,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(0.2),
-                      borderRadius:
-                          BorderRadius.circular(AppTheme.radiusCircle),
-                    ),
-                    child: Text(
-                      widget.medicine.category,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        color: Colors.white,
-                        fontWeight: FontWeight.w500,
-                      ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 8, 24, 28),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 64,
+                          height: 64,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.2),
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.3),
+                                width: 1.5),
+                          ),
+                          child:
+                              Icon(icon, color: Colors.white, size: 30),
+                        ),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(widget.medicine.name,
+                                  style: const TextStyle(
+                                      fontSize: 20,
+                                      fontWeight: FontWeight.w800,
+                                      color: Colors.white,
+                                      height: 1.2)),
+                              const SizedBox(height: 6),
+                              Row(
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 10, vertical: 4),
+                                    decoration: BoxDecoration(
+                                      color: Colors.white
+                                          .withValues(alpha: 0.2),
+                                      borderRadius:
+                                          BorderRadius.circular(20),
+                                    ),
+                                    child: Text(
+                                        widget.medicine.category,
+                                        style: const TextStyle(
+                                            fontSize: 11,
+                                            color: Colors.white,
+                                            fontWeight: FontWeight.w600)),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text('/ ${widget.medicine.unit}',
+                                      style: TextStyle(
+                                          fontSize: 12,
+                                          color: Colors.white
+                                              .withValues(alpha: 0.7))),
+                                ],
+                              ),
+                              if (widget.medicine.manufacturer.isNotEmpty) ...[
+                                const SizedBox(height: 4),
+                                Text(widget.medicine.manufacturer,
+                                    style: TextStyle(
+                                        fontSize: 11,
+                                        color: Colors.white
+                                            .withValues(alpha: 0.65))),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: AppTheme.spacingXL),
+          ),
 
-            // ── Price Info ───────────────────────────────────────────────
-            Container(
-              padding: const EdgeInsets.all(AppTheme.spacingMD),
-              decoration: BoxDecoration(
-                color: AppTheme.cardBg,
-                borderRadius: BorderRadius.circular(AppTheme.radiusLG),
-                boxShadow: AppTheme.cardShadow,
-              ),
-              child: Row(
+          // Scrollable content
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _InfoChip(
-                    label: 'Unit Price',
-                    value:
-                        'Rs. ${widget.medicine.price.toStringAsFixed(0)}',
-                    icon: Icons.sell_rounded,
-                  ),
-                  const SizedBox(width: AppTheme.spacingMD),
-                  _InfoChip(
-                    label: 'Unit',
-                    value: widget.medicine.unit,
-                    icon: Icons.inventory_2_rounded,
-                  ),
-                  const SizedBox(width: AppTheme.spacingMD),
-                  _InfoChip(
-                    label: 'Category',
-                    value: widget.medicine.category,
-                    icon: Icons.category_rounded,
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: AppTheme.spacingXL),
-
-            // ── Quantity Selector ────────────────────────────────────────
-            const Text(
-              'Quantity',
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-                color: AppTheme.textPrimary,
-              ),
-            ),
-            const SizedBox(height: AppTheme.spacingMD),
-            Container(
-              padding: const EdgeInsets.all(AppTheme.spacingMD),
-              decoration: BoxDecoration(
-                color: AppTheme.cardBg,
-                borderRadius: BorderRadius.circular(AppTheme.radiusLG),
-                boxShadow: AppTheme.cardShadow,
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  // Decrement
-                  _QtyButton(
-                    icon: Icons.remove_rounded,
-                    onTap: _decrement,
-                    enabled: _quantity > 1,
-                  ),
-
-                  // Quantity display
-                  Column(
+                  // Info tiles
+                  Row(
                     children: [
-                      Text(
-                        '$_quantity',
-                        style: const TextStyle(
-                          fontSize: 32,
-                          fontWeight: FontWeight.w800,
-                          color: AppTheme.textPrimary,
-                        ),
-                      ),
-                      Text(
-                        '${widget.medicine.unit}(s)',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: AppTheme.textSecondary,
-                        ),
-                      ),
+                      _InfoTile(
+                          icon: Icons.sell_rounded,
+                          label: 'Unit Price',
+                          value:
+                              'Rs. ${widget.medicine.price.toStringAsFixed(0)}',
+                          color: AppColors.primary),
+                      const SizedBox(width: 12),
+                      _InfoTile(
+                          icon: Icons.inventory_2_rounded,
+                          label: 'Form',
+                          value: widget.medicine.unit,
+                          color: color),
+                      if (widget.medicine.packSize > 1) ...[
+                        const SizedBox(width: 12),
+                        _InfoTile(
+                            icon: Icons.grid_view_rounded,
+                            label: 'Pack',
+                            value: '${widget.medicine.packSize}',
+                            color: AppColors.textMedium),
+                      ] else ...[
+                        const SizedBox(width: 12),
+                        _InfoTile(
+                            icon: Icons.category_rounded,
+                            label: 'Type',
+                            value: widget.medicine.category.split(' ').first,
+                            color: AppColors.textMedium),
+                      ],
                     ],
                   ),
 
-                  // Increment
-                  _QtyButton(
-                    icon: Icons.add_rounded,
-                    onTap: _increment,
-                    enabled: true,
+                  // Description
+                  if (widget.medicine.description.isNotEmpty) ...[
+                    const SizedBox(height: 16),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: AppColors.surfaceVariant,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: AppColors.divider),
+                      ),
+                      child: Text(widget.medicine.description,
+                          style: const TextStyle(
+                              fontSize: 13,
+                              color: AppColors.textMedium,
+                              height: 1.5)),
+                    ),
+                  ],
+
+                  const SizedBox(height: 24),
+
+                  // Quantity
+                  const Text('Select Quantity',
+                      style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textDark)),
+                  const SizedBox(height: 12),
+
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: AppColors.surface,
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: AppColors.divider),
+                      boxShadow: AppTheme.cardShadow,
+                    ),
+                    child: Row(
+                      children: [
+                        _QtyBtn(
+                            icon: Icons.remove_rounded,
+                            onTap: _decrement,
+                            enabled: _quantity > 1),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: Column(
+                            children: [
+                              SizedBox(
+                                width: 80,
+                                child: TextField(
+                                  controller: _qtyCtrl,
+                                  textAlign: TextAlign.center,
+                                  keyboardType: TextInputType.number,
+                                  inputFormatters: [
+                                    FilteringTextInputFormatter.digitsOnly,
+                                  ],
+                                  onChanged: _onQtyChanged,
+                                  style: const TextStyle(
+                                      fontSize: 30,
+                                      fontWeight: FontWeight.w800,
+                                      color: AppColors.textDark),
+                                  decoration: const InputDecoration(
+                                    border: InputBorder.none,
+                                    enabledBorder: InputBorder.none,
+                                    focusedBorder: InputBorder.none,
+                                    filled: false,
+                                    contentPadding: EdgeInsets.zero,
+                                  ),
+                                ),
+                              ),
+                              Text('${widget.medicine.unit}(s)',
+                                  style: const TextStyle(
+                                      fontSize: 12,
+                                      color: AppColors.textLight)),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 16),
+                        _QtyBtn(
+                            icon: Icons.add_rounded,
+                            onTap: _increment,
+                            enabled: true),
+                      ],
+                    ),
                   ),
+
+                  const SizedBox(height: 16),
+
+                  // Quick presets
+                  Wrap(
+                    spacing: 8,
+                    children: [10, 25, 50, 100, 200].map((qty) {
+                      final selected = _quantity == qty;
+                      return GestureDetector(
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          setState(() {
+                            _quantity = qty;
+                            _qtyCtrl.text = qty.toString();
+                          });
+                        },
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 150),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: selected
+                                ? AppColors.primary
+                                : AppColors.surface,
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(
+                                color: selected
+                                    ? AppColors.primary
+                                    : AppColors.divider,
+                                width: 1.5),
+                          ),
+                          child: Text('$qty',
+                              style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: selected
+                                      ? Colors.white
+                                      : AppColors.textMedium)),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+
+                  const SizedBox(height: 24),
+
+                  // Subtotal card
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 20, vertical: 16),
+                    decoration: BoxDecoration(
+                      gradient: AppTheme.accentGradient,
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text('Order Subtotal',
+                                  style: TextStyle(
+                                      fontSize: 12,
+                                      color: Colors.white70,
+                                      fontWeight: FontWeight.w500)),
+                              const SizedBox(height: 2),
+                              Text(
+                                  '$_quantity × Rs. ${widget.medicine.price.toStringAsFixed(0)}',
+                                  style: TextStyle(
+                                      fontSize: 13,
+                                      color: Colors.white
+                                          .withValues(alpha: 0.85))),
+                            ],
+                          ),
+                        ),
+                        Text('Rs. ${subtotal.toStringAsFixed(0)}',
+                            style: const TextStyle(
+                                fontSize: 24,
+                                fontWeight: FontWeight.w800,
+                                color: Colors.white)),
+                      ],
+                    ),
+                  ),
+
+                  const SizedBox(height: 100),
                 ],
               ),
             ),
-            const SizedBox(height: AppTheme.spacingXL),
+          ),
+        ],
+      ),
 
-            // ── Subtotal ─────────────────────────────────────────────────
-            Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppTheme.spacingMD,
-                vertical: 14,
-              ),
-              decoration: BoxDecoration(
-                color: AppTheme.primaryLight,
-                borderRadius: BorderRadius.circular(AppTheme.radiusLG),
-                border: Border.all(
-                    color: AppTheme.primary.withOpacity(0.2), width: 1.5),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    '$_quantity × Rs. ${widget.medicine.price.toStringAsFixed(0)}',
-                    style: const TextStyle(
-                      fontSize: 14,
-                      color: AppTheme.primary,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                  Text(
-                    'Rs. ${subtotal.toStringAsFixed(0)}',
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                      color: AppTheme.primary,
-                    ),
-                  ),
-                ],
-              ),
+      bottomNavigationBar: Container(
+        padding: EdgeInsets.fromLTRB(
+            20, 12, 20, MediaQuery.of(context).padding.bottom + 12),
+        decoration: const BoxDecoration(
+          color: AppColors.surface,
+          border: Border(top: BorderSide(color: AppColors.divider)),
+        ),
+        child: SizedBox(
+          height: 52,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: AppTheme.primaryGradient,
+              borderRadius: BorderRadius.circular(14),
+              boxShadow: AppTheme.buttonShadow,
             ),
-            const SizedBox(height: AppTheme.spacingXL),
-
-            // ── Add to Order Button ───────────────────────────────────────
-            PrimaryButton(
-              label: isInOrder ? 'Update Order' : 'Add to Order',
-              icon: isInOrder
-                  ? Icons.edit_rounded
-                  : Icons.add_shopping_cart_rounded,
+            child: ElevatedButton.icon(
               onPressed: _addToOrder,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.transparent,
+                shadowColor: Colors.transparent,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14)),
+              ),
+              icon: Icon(
+                  isInOrder
+                      ? Icons.edit_rounded
+                      : Icons.add_shopping_cart_rounded,
+                  size: 18),
+              label: Text(isInOrder ? 'Update Order' : 'Add to Order',
+                  style: const TextStyle(
+                      fontSize: 15, fontWeight: FontWeight.w700)),
             ),
-            const SizedBox(height: AppTheme.spacingMD),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _InfoTile extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final String value;
+  final Color color;
+
+  const _InfoTile({
+    required this.icon,
+    required this.label,
+    required this.value,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Container(
+        padding:
+            const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: AppColors.divider),
+          boxShadow: AppTheme.cardShadow,
+        ),
+        child: Column(
+          children: [
+            Icon(icon, color: color, size: 18),
+            const SizedBox(height: 6),
+            Text(value,
+                style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textDark),
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis),
+            const SizedBox(height: 2),
+            Text(label,
+                style: const TextStyle(
+                    fontSize: 10, color: AppColors.textLight)),
           ],
         ),
       ),
@@ -288,17 +501,13 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   }
 }
 
-// ── Quantity action button ────────────────────────────────────────────────────
-class _QtyButton extends StatelessWidget {
+class _QtyBtn extends StatelessWidget {
   final IconData icon;
   final VoidCallback onTap;
   final bool enabled;
 
-  const _QtyButton({
-    required this.icon,
-    required this.onTap,
-    required this.enabled,
-  });
+  const _QtyBtn(
+      {required this.icon, required this.onTap, required this.enabled});
 
   @override
   Widget build(BuildContext context) {
@@ -306,61 +515,16 @@ class _QtyButton extends StatelessWidget {
       onTap: enabled ? onTap : null,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 150),
-        width: 52,
-        height: 52,
+        width: 48,
+        height: 48,
         decoration: BoxDecoration(
-          color: enabled ? AppTheme.primary : AppTheme.divider,
-          borderRadius: BorderRadius.circular(AppTheme.radiusMD),
+          color: enabled ? AppColors.primary : AppColors.dividerLight,
+          borderRadius: BorderRadius.circular(14),
           boxShadow: enabled ? AppTheme.buttonShadow : [],
         ),
-        child: Icon(
-          icon,
-          color: enabled ? Colors.white : AppTheme.textHint,
-          size: 24,
-        ),
-      ),
-    );
-  }
-}
-
-// ── Info chip ─────────────────────────────────────────────────────────────────
-class _InfoChip extends StatelessWidget {
-  final String label;
-  final String value;
-  final IconData icon;
-
-  const _InfoChip({
-    required this.label,
-    required this.value,
-    required this.icon,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: Column(
-        children: [
-          Icon(icon, color: AppTheme.primary, size: 18),
-          const SizedBox(height: 4),
-          Text(
-            value,
-            style: const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: AppTheme.textPrimary,
-            ),
-            textAlign: TextAlign.center,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          Text(
-            label,
-            style: const TextStyle(
-              fontSize: 11,
-              color: AppTheme.textSecondary,
-            ),
-          ),
-        ],
+        child: Icon(icon,
+            color: enabled ? Colors.white : AppColors.textHint,
+            size: 22),
       ),
     );
   }

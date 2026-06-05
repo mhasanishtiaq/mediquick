@@ -1,107 +1,257 @@
-// lib/providers/order_provider.dart
-// Central state management for current order and daily orders list
-
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import '../models/medicine.dart';
-import '../models/order_item.dart';
 import '../models/order.dart';
+import '../models/order_item.dart';
+import '../services/api_service.dart';
 
 class OrderProvider extends ChangeNotifier {
-  // ─── Current Order State ──────────────────────────────────────────────────
+  final _dio = ApiService().dio;
+
+  bool _isLoading = false;
+  bool _isOffline = false;
+  String _error = '';
+
+  // In-progress order (before save)
   String _currentStoreName = '';
+  int? _currentCustomerId;
+  String _pendingNotes = '';
   final List<OrderItem> _currentOrderItems = [];
 
-  // ─── Daily Orders ─────────────────────────────────────────────────────────
-  final List<Order> _dailyOrders = [];
-  int _orderCounter = 1;
+  // Today's saved orders
+  List<Order> _dailyOrders = [];
 
-  // ─── Getters ──────────────────────────────────────────────────────────────
+  // Recent store names (built from saved orders)
+  final List<String> _storeHistory = [];
+
+  bool get isLoading => _isLoading;
+  bool get isOffline => _isOffline;
+  String get error => _error;
   String get currentStoreName => _currentStoreName;
+  int? get currentCustomerId => _currentCustomerId;
+  String get pendingNotes => _pendingNotes;
   List<OrderItem> get currentOrderItems => List.unmodifiable(_currentOrderItems);
-
-  /// Total price for the current (in-progress) order
-  double get currentOrderTotal =>
-      _currentOrderItems.fold(0.0, (sum, item) => sum + item.subtotal);
-
-  /// Number of distinct medicines in the current order
+  double get currentOrderTotal => _currentOrderItems.fold(0.0, (s, i) => s + i.subtotal);
   int get currentOrderItemCount => _currentOrderItems.length;
-
+  int get currentOrderTotalUnits => _currentOrderItems.fold(0, (s, i) => s + i.quantity);
   List<Order> get dailyOrders => List.unmodifiable(_dailyOrders);
+  double get dailyTotal => _dailyOrders.fold(0.0, (s, o) => s + o.totalAmount);
+  int get dailyStoreCount => _dailyOrders.length;
+  List<String> get storeHistory => List.unmodifiable(_storeHistory);
 
-  /// Sum of all saved orders for the day
-  double get dailyTotal =>
-      _dailyOrders.fold(0.0, (sum, order) => sum + order.totalPrice);
+  void _updateStoreHistory() {
+    final names = _dailyOrders.map((o) => o.storeName).where((n) => n.isNotEmpty).toList();
+    for (final name in names.reversed) {
+      _storeHistory.remove(name);
+      _storeHistory.insert(0, name);
+    }
+    if (_storeHistory.length > 20) _storeHistory.removeRange(20, _storeHistory.length);
+  }
 
-  // ─── Actions ──────────────────────────────────────────────────────────────
+  String _todayKey() {
+    final now = DateTime.now();
+    return '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+  }
 
-  /// Set the store name and reset the current order
-  void startOrder(String storeName) {
+  String dateKey(DateTime dt) =>
+      '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
+
+  Future<void> resetAll() async {
+    for (final order in List<Order>.from(_dailyOrders)) {
+      if (order.id != null) {
+        try { await _dio.delete('/api/orders/${order.id}'); } catch (_) {}
+      }
+    }
+    _dailyOrders.clear();
+    _updateStoreHistory();
+    notifyListeners();
+  }
+
+  Future<void> initialize() async {
+    _isLoading = true;
+    notifyListeners();
+    await loadTodayOrders();
+    _isLoading = false;
+    notifyListeners();
+  }
+
+  Future<void> loadTodayOrders() async {
+    try {
+      final resp = await _dio.get('/api/orders', queryParameters: {'date_key': _todayKey()});
+      final List data = resp.data['data'] as List;
+      _dailyOrders = data.map((j) => Order.fromJson(j as Map<String, dynamic>, [])).toList();
+      _updateStoreHistory();
+      _isOffline = false;
+    } on DioException {
+      _isOffline = true;
+    }
+    notifyListeners();
+  }
+
+  Future<List<Order>> loadOrdersByDate(String dateKey) async {
+    try {
+      final resp = await _dio.get('/api/orders', queryParameters: {'date_key': dateKey});
+      final List data = resp.data['data'] as List;
+      return data.map((j) => Order.fromJson(j as Map<String, dynamic>, [])).toList();
+    } on DioException {
+      return [];
+    }
+  }
+
+  Future<Order?> getOrderDetail(int id) async {
+    try {
+      final resp = await _dio.get('/api/orders/$id');
+      final json = resp.data['data'] as Map<String, dynamic>;
+      final itemsJson = json['items'] as List? ?? [];
+      final items = itemsJson.map((ij) {
+        final med = Medicine.fromJson({
+          'id': ij['medicine_id'],
+          'name': ij['medicine_name'] ?? '',
+          'price': ij['unit_price'],
+          'category': ij['category'] ?? '',
+          'unit': ij['unit'] ?? 'tablet',
+        });
+        return OrderItem.fromJson(ij as Map<String, dynamic>, med);
+      }).toList();
+      return Order.fromJson(json, items);
+    } on DioException {
+      return null;
+    }
+  }
+
+  // ── Current order management ────────────────────────────────────────────────
+
+  void startOrder(String storeName, {int? customerId}) {
     _currentStoreName = storeName.trim();
+    _currentCustomerId = customerId;
+    _pendingNotes = '';
     _currentOrderItems.clear();
     notifyListeners();
   }
 
-  /// Add a medicine to the current order or update quantity if already exists
+  void setNotes(String notes) {
+    _pendingNotes = notes;
+    notifyListeners();
+  }
+
+  void setCustomer(int? customerId) {
+    _currentCustomerId = customerId;
+    notifyListeners();
+  }
+
   void addToOrder(Medicine medicine, int quantity) {
     if (quantity <= 0) return;
-
-    final existingIndex = _currentOrderItems
-        .indexWhere((item) => item.medicine.id == medicine.id);
-
-    if (existingIndex >= 0) {
-      // Update quantity of existing item
-      _currentOrderItems[existingIndex].quantity = quantity;
+    final idx = _currentOrderItems.indexWhere((i) => i.medicine.id == medicine.id);
+    if (idx >= 0) {
+      _currentOrderItems[idx].quantity = quantity;
     } else {
-      // Add new item
       _currentOrderItems.add(OrderItem(medicine: medicine, quantity: quantity));
     }
     notifyListeners();
   }
 
-  /// Remove an item from the current order
-  void removeFromOrder(String medicineId) {
-    _currentOrderItems.removeWhere((item) => item.medicine.id == medicineId);
+  void removeFromOrder(int medicineId) {
+    _currentOrderItems.removeWhere((i) => i.medicine.id == medicineId);
     notifyListeners();
   }
 
-  /// Check if a medicine is already in the current order
-  bool isInOrder(String medicineId) =>
-      _currentOrderItems.any((item) => item.medicine.id == medicineId);
+  bool isInOrder(int medicineId) =>
+      _currentOrderItems.any((i) => i.medicine.id == medicineId);
 
-  /// Get the quantity of a specific medicine in the current order
-  int getQuantityInOrder(String medicineId) {
-    final item = _currentOrderItems
-        .cast<OrderItem?>()
-        .firstWhere((item) => item?.medicine.id == medicineId, orElse: () => null);
-    return item?.quantity ?? 0;
+  int getQuantityInOrder(int medicineId) =>
+      _currentOrderItems
+          .cast<OrderItem?>()
+          .firstWhere((i) => i?.medicine.id == medicineId, orElse: () => null)
+          ?.quantity ?? 0;
+
+  Future<Order?> saveOrder() async {
+    if (_currentOrderItems.isEmpty) return null;
+    try {
+      final payload = {
+        'store_name': _currentStoreName,
+        'customer_id': _currentCustomerId,
+        'notes': _pendingNotes,
+        'items': _currentOrderItems.map((i) => i.toJson()).toList(),
+      };
+      final resp = await _dio.post('/api/orders', data: payload);
+      final json = resp.data['data'] as Map<String, dynamic>;
+      final itemsJson = json['items'] as List? ?? [];
+      final items = itemsJson.map((ij) {
+        final med = Medicine.fromJson({
+          'id': ij['medicine_id'],
+          'name': ij['medicine_name'] ?? '',
+          'price': ij['unit_price'],
+          'category': ij['category'] ?? '',
+          'unit': ij['unit'] ?? 'tablet',
+        });
+        return OrderItem.fromJson(ij as Map<String, dynamic>, med);
+      }).toList();
+      final order = Order.fromJson(json, items);
+      _dailyOrders.insert(0, order);
+      _updateStoreHistory();
+      _currentStoreName = '';
+      _currentCustomerId = null;
+      _pendingNotes = '';
+      _currentOrderItems.clear();
+      _isOffline = false;
+      notifyListeners();
+      return order;
+    } on DioException catch (e) {
+      _isOffline = true;
+      _error = e.response?.data?['message'] ?? 'Failed to save order';
+      notifyListeners();
+      return null;
+    }
   }
 
-  /// Save current order to daily orders list
-  void saveOrder() {
-    if (_currentOrderItems.isEmpty) return;
-
-    final order = Order(
-      id: 'ORD-${_orderCounter.toString().padLeft(3, '0')}',
-      storeName: _currentStoreName,
-      items: List<OrderItem>.from(_currentOrderItems),
-      date: DateTime.now(),
-    );
-
-    _dailyOrders.add(order);
-    _orderCounter++;
-
-    // Reset current order state
-    _currentStoreName = '';
-    _currentOrderItems.clear();
-    notifyListeners();
+  Future<bool> updateOrderStatus(int orderId, String status) async {
+    try {
+      await _dio.patch('/api/orders/$orderId/status', data: {'status': status});
+      final idx = _dailyOrders.indexWhere((o) => o.id == orderId);
+      if (idx >= 0) {
+        final old = _dailyOrders[idx];
+        _dailyOrders[idx] = Order.fromJson({
+          'id': old.id,
+          'user_id': old.userId,
+          'customer_id': old.customerId,
+          'store_name': old.storeName,
+          'invoice_no': old.invoiceNo,
+          'status': status,
+          'total_amount': old.totalAmount,
+          'discount_total': old.discountTotal,
+          'notes': old.notes,
+          'created_at': old.date.toIso8601String(),
+          'date_key': old.dateKey,
+          'customer_name': old.customerName,
+        }, old.items);
+      }
+      notifyListeners();
+      return true;
+    } on DioException {
+      return false;
+    }
   }
 
-  /// Reset everything (for testing/demo purposes)
-  void resetAll() {
+  Future<bool> deleteOrder(int orderId) async {
+    try {
+      await _dio.delete('/api/orders/$orderId');
+      _dailyOrders.removeWhere((o) => o.id == orderId);
+      notifyListeners();
+      return true;
+    } on DioException {
+      return false;
+    }
+  }
+
+  void clearLocalState() {
     _currentStoreName = '';
+    _currentCustomerId = null;
+    _pendingNotes = '';
     _currentOrderItems.clear();
     _dailyOrders.clear();
-    _orderCounter = 1;
+    _isOffline = false;
     notifyListeners();
   }
+
+  void clearError() { _error = ''; notifyListeners(); }
 }

@@ -1,10 +1,7 @@
-// lib/screens/signup_screen.dart
-// Signup Screen (UI only - no real auth)
-
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../providers/auth_provider.dart';
 import '../utils/app_theme.dart';
-import '../widgets/primary_button.dart';
-import 'home_screen.dart';
 
 class SignupScreen extends StatefulWidget {
   const SignupScreen({super.key});
@@ -14,191 +11,261 @@ class SignupScreen extends StatefulWidget {
 }
 
 class _SignupScreenState extends State<SignupScreen> {
-  final _formKey = GlobalKey<FormState>();
-  final _nameController = TextEditingController();
-  final _emailController = TextEditingController();
-  final _passwordController = TextEditingController();
-  bool _obscurePassword = true;
-  bool _isLoading = false;
+  final _formKey       = GlobalKey<FormState>();
+  final _nameCtrl      = TextEditingController();
+  final _emailCtrl     = TextEditingController();
+  final _passwordCtrl  = TextEditingController();
+  final _confirmCtrl   = TextEditingController();
+  bool _obscure        = true;
+  bool _obscureConfirm = true;
+  bool _loading        = false;
 
   @override
   void dispose() {
-    _nameController.dispose();
-    _emailController.dispose();
-    _passwordController.dispose();
+    _nameCtrl.dispose();
+    _emailCtrl.dispose();
+    _passwordCtrl.dispose();
+    _confirmCtrl.dispose();
     super.dispose();
   }
 
-  void _onSignup() async {
+  Future<void> _signup() async {
     if (!_formKey.currentState!.validate()) return;
+    setState(() => _loading = true);
 
-    setState(() => _isLoading = true);
-    await Future.delayed(const Duration(milliseconds: 800));
+    final auth  = context.read<AuthProvider>();
+    final error = await auth.signup(
+        _nameCtrl.text.trim(), _emailCtrl.text.trim(), _passwordCtrl.text);
+
     if (!mounted) return;
+    if (error != null) {
+      setState(() => _loading = false);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(error),
+        backgroundColor: AppColors.error,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ));
+      return;
+    }
 
-    setState(() => _isLoading = false);
-    Navigator.of(context).pushReplacement(
-      MaterialPageRoute(builder: (_) => const HomeScreen()),
-    );
+    // _AppRoot navigates to MainShell, which initializes providers in initState
   }
 
   @override
   Widget build(BuildContext context) {
+    final size = MediaQuery.of(context).size;
+
     return Scaffold(
-      backgroundColor: AppTheme.surface,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-      ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppTheme.spacingLG,
-            vertical: AppTheme.spacingMD,
+      backgroundColor: AppColors.background,
+      body: Stack(
+        children: [
+          Container(
+            height: size.height * 0.35,
+            decoration: const BoxDecoration(gradient: AppTheme.headerGradient),
           ),
-          child: Form(
-            key: _formKey,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // ── Header ────────────────────────────────────────────────
-                Text(
-                  'Create account',
-                  style: Theme.of(context).textTheme.displayLarge,
-                ),
-                const SizedBox(height: AppTheme.spacingXS),
-                Text(
-                  'Join MediQuick to manage your orders',
-                  style: Theme.of(context).textTheme.bodyMedium,
-                ),
-                const SizedBox(height: AppTheme.spacingXL),
-
-                // ── Full Name ─────────────────────────────────────────────
-                _label('Full name'),
-                const SizedBox(height: AppTheme.spacingXS),
-                TextFormField(
-                  controller: _nameController,
-                  textCapitalization: TextCapitalization.words,
-                  textInputAction: TextInputAction.next,
-                  decoration: const InputDecoration(
-                    hintText: 'Ahmed Ali',
-                    prefixIcon: Icon(Icons.person_outline_rounded, size: 20),
-                  ),
-                  validator: (val) {
-                    if (val == null || val.trim().isEmpty) {
-                      return 'Please enter your name';
-                    }
-                    if (val.trim().length < 2) return 'Name is too short';
-                    return null;
-                  },
-                ),
-                const SizedBox(height: AppTheme.spacingMD),
-
-                // ── Email ─────────────────────────────────────────────────
-                _label('Email address'),
-                const SizedBox(height: AppTheme.spacingXS),
-                TextFormField(
-                  controller: _emailController,
-                  keyboardType: TextInputType.emailAddress,
-                  textInputAction: TextInputAction.next,
-                  decoration: const InputDecoration(
-                    hintText: 'you@example.com',
-                    prefixIcon: Icon(Icons.mail_outline_rounded, size: 20),
-                  ),
-                  validator: (val) {
-                    if (val == null || val.trim().isEmpty) {
-                      return 'Please enter your email';
-                    }
-                    if (!val.contains('@')) return 'Enter a valid email';
-                    return null;
-                  },
-                ),
-                const SizedBox(height: AppTheme.spacingMD),
-
-                // ── Password ──────────────────────────────────────────────
-                _label('Password'),
-                const SizedBox(height: AppTheme.spacingXS),
-                TextFormField(
-                  controller: _passwordController,
-                  obscureText: _obscurePassword,
-                  textInputAction: TextInputAction.done,
-                  onFieldSubmitted: (_) => _onSignup(),
-                  decoration: InputDecoration(
-                    hintText: 'Min 6 characters',
-                    prefixIcon: const Icon(Icons.lock_outline_rounded, size: 20),
-                    suffixIcon: IconButton(
-                      icon: Icon(
-                        _obscurePassword
-                            ? Icons.visibility_off_outlined
-                            : Icons.visibility_outlined,
-                        size: 20,
-                        color: AppTheme.textSecondary,
-                      ),
-                      onPressed: () =>
-                          setState(() => _obscurePassword = !_obscurePassword),
-                    ),
-                  ),
-                  validator: (val) {
-                    if (val == null || val.isEmpty) {
-                      return 'Please enter a password';
-                    }
-                    if (val.length < 6) return 'Minimum 6 characters';
-                    return null;
-                  },
-                ),
-                const SizedBox(height: AppTheme.spacingXL),
-
-                // ── Signup Button ─────────────────────────────────────────
-                PrimaryButton(
-                  label: 'Create account',
-                  icon: Icons.person_add_rounded,
-                  onPressed: _onSignup,
-                  isLoading: _isLoading,
-                ),
-                const SizedBox(height: AppTheme.spacingLG),
-
-                // ── Already have account ──────────────────────────────────
-                Center(
-                  child: GestureDetector(
+          SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 28),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const SizedBox(height: 16),
+                  GestureDetector(
                     onTap: () => Navigator.of(context).pop(),
-                    child: RichText(
-                      text: const TextSpan(
-                        text: 'Already have an account? ',
-                        style: TextStyle(
-                          color: AppTheme.textSecondary,
-                          fontSize: 14,
-                        ),
-                        children: [
-                          TextSpan(
-                            text: 'Sign in',
-                            style: TextStyle(
-                              color: AppTheme.primary,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ],
+                    child: Container(
+                      width: 44, height: 44,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: Colors.white.withValues(alpha: 0.3)),
                       ),
+                      child: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 18),
                     ),
                   ),
-                ),
-              ],
+                  const SizedBox(height: 24),
+                  const Text('Create\naccount',
+                      style: TextStyle(fontSize: 34, fontWeight: FontWeight.w800, color: Colors.white,
+                          height: 1.1, letterSpacing: -0.8)),
+                  const SizedBox(height: 8),
+                  Text('Join MediQuick and start taking orders',
+                      style: TextStyle(fontSize: 14, color: Colors.white.withValues(alpha: 0.75))),
+                ],
+              ),
             ),
           ),
-        ),
+          Align(
+            alignment: Alignment.bottomCenter,
+            child: SingleChildScrollView(
+              child: Container(
+                margin: EdgeInsets.only(top: size.height * 0.28),
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
+                ),
+                padding: const EdgeInsets.fromLTRB(28, 28, 28, 32),
+                child: Form(
+                  key: _formKey,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Your details',
+                          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppColors.textDark)),
+                      const SizedBox(height: 20),
+                      _label('Full Name'),
+                      const SizedBox(height: 8),
+                      TextFormField(
+                        controller: _nameCtrl,
+                        textCapitalization: TextCapitalization.words,
+                        textInputAction: TextInputAction.next,
+                        decoration: const InputDecoration(
+                          hintText: 'e.g. Muhammad Hasan',
+                          prefixIcon: Icon(Icons.person_outline_rounded, size: 20),
+                        ),
+                        validator: (v) {
+                          if (v == null || v.trim().isEmpty) return 'Please enter your name';
+                          if (v.trim().length < 2) return 'Name is too short';
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 14),
+                      _label('Email Address'),
+                      const SizedBox(height: 8),
+                      TextFormField(
+                        controller: _emailCtrl,
+                        keyboardType: TextInputType.emailAddress,
+                        textInputAction: TextInputAction.next,
+                        decoration: const InputDecoration(
+                          hintText: 'hasan@gmail.com',
+                          prefixIcon: Icon(Icons.mail_outline_rounded, size: 20),
+                        ),
+                        validator: (v) {
+                          if (v == null || v.trim().isEmpty) return 'Please enter your email';
+                          if (!v.contains('@')) return 'Enter a valid email';
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 14),
+                      _label('Password'),
+                      const SizedBox(height: 8),
+                      TextFormField(
+                        controller: _passwordCtrl,
+                        obscureText: _obscure,
+                        textInputAction: TextInputAction.next,
+                        decoration: InputDecoration(
+                          hintText: 'Min. 6 characters',
+                          prefixIcon: const Icon(Icons.lock_outline_rounded, size: 20),
+                          suffixIcon: IconButton(
+                            icon: Icon(_obscure ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                                size: 20, color: AppColors.textLight),
+                            onPressed: () => setState(() => _obscure = !_obscure),
+                          ),
+                        ),
+                        validator: (v) {
+                          if (v == null || v.isEmpty) return 'Please enter a password';
+                          if (v.length < 6) return 'Minimum 6 characters';
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 14),
+                      _label('Confirm Password'),
+                      const SizedBox(height: 8),
+                      TextFormField(
+                        controller: _confirmCtrl,
+                        obscureText: _obscureConfirm,
+                        textInputAction: TextInputAction.done,
+                        onFieldSubmitted: (_) => _signup(),
+                        decoration: InputDecoration(
+                          hintText: 'Re-enter password',
+                          prefixIcon: const Icon(Icons.lock_outline_rounded, size: 20),
+                          suffixIcon: IconButton(
+                            icon: Icon(_obscureConfirm ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                                size: 20, color: AppColors.textLight),
+                            onPressed: () => setState(() => _obscureConfirm = !_obscureConfirm),
+                          ),
+                        ),
+                        validator: (v) {
+                          if (v == null || v.isEmpty) return 'Please confirm your password';
+                          if (v != _passwordCtrl.text) return 'Passwords do not match';
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 24),
+                      _GradientButton(
+                        label: 'Create Account',
+                        icon: Icons.person_add_rounded,
+                        onPressed: _loading ? null : _signup,
+                        isLoading: _loading,
+                      ),
+                      const SizedBox(height: 20),
+                      Center(
+                        child: GestureDetector(
+                          onTap: () => Navigator.of(context).pop(),
+                          child: RichText(
+                            text: const TextSpan(
+                              text: 'Already have an account?  ',
+                              style: TextStyle(fontSize: 14, color: AppColors.textMedium),
+                              children: [
+                                TextSpan(
+                                  text: 'Sign In',
+                                  style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.w700),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
 
-  Widget _label(String text) => Text(
-        text,
-        style: const TextStyle(
-          fontSize: 13,
-          fontWeight: FontWeight.w600,
-          color: AppTheme.textPrimary,
+  Widget _label(String text) => Text(text,
+      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textDark));
+}
+
+class _GradientButton extends StatelessWidget {
+  final String label;
+  final IconData? icon;
+  final VoidCallback? onPressed;
+  final bool isLoading;
+
+  const _GradientButton({required this.label, this.icon, this.onPressed, this.isLoading = false});
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+        onTap: onPressed,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          height: 54,
+          decoration: BoxDecoration(
+            gradient: onPressed != null
+                ? AppTheme.primaryGradient
+                : const LinearGradient(colors: [AppColors.divider, AppColors.divider]),
+            borderRadius: BorderRadius.circular(14),
+            boxShadow: onPressed != null ? AppTheme.buttonShadow : [],
+          ),
+          child: Center(
+            child: isLoading
+                ? const SizedBox(width: 22, height: 22,
+                    child: CircularProgressIndicator(strokeWidth: 2.5,
+                        valueColor: AlwaysStoppedAnimation(Colors.white)))
+                : Row(mainAxisSize: MainAxisSize.min, children: [
+                    Text(label,
+                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700,
+                            color: Colors.white, letterSpacing: 0.3)),
+                    if (icon != null) ...[
+                      const SizedBox(width: 8),
+                      Icon(icon, color: Colors.white, size: 18),
+                    ],
+                  ]),
+          ),
         ),
       );
 }

@@ -1,6 +1,3 @@
-// lib/widgets/primary_button.dart
-// Reusable primary action button with shadow and loading state
-
 import 'package:flutter/material.dart';
 import '../utils/app_theme.dart';
 
@@ -10,6 +7,7 @@ class PrimaryButton extends StatelessWidget {
   final IconData? icon;
   final bool isLoading;
   final double? width;
+  final bool useGradient;
 
   const PrimaryButton({
     super.key,
@@ -18,27 +16,32 @@ class PrimaryButton extends StatelessWidget {
     this.icon,
     this.isLoading = false,
     this.width,
+    this.useGradient = true,
   });
 
   @override
   Widget build(BuildContext context) {
+    final enabled = onPressed != null && !isLoading;
     return SizedBox(
       width: width ?? double.infinity,
       height: 52,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(AppTheme.radiusMD),
-          boxShadow: onPressed != null ? AppTheme.buttonShadow : [],
+          gradient: useGradient && enabled ? AppTheme.primaryGradient : null,
+          color: useGradient ? null : AppColors.primary,
+          borderRadius: BorderRadius.circular(14),
+          boxShadow: enabled ? AppTheme.buttonShadow : [],
         ),
         child: ElevatedButton(
           onPressed: isLoading ? null : onPressed,
           style: ElevatedButton.styleFrom(
-            backgroundColor: AppTheme.primary,
+            backgroundColor:
+                useGradient ? Colors.transparent : AppColors.primary,
+            shadowColor: Colors.transparent,
+            disabledBackgroundColor: AppColors.divider,
             foregroundColor: Colors.white,
-            disabledBackgroundColor: AppTheme.primary.withOpacity(0.5),
-            elevation: 0,
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppTheme.radiusMD),
+              borderRadius: BorderRadius.circular(14),
             ),
           ),
           child: isLoading
@@ -47,7 +50,8 @@ class PrimaryButton extends StatelessWidget {
                   height: 22,
                   child: CircularProgressIndicator(
                     strokeWidth: 2.5,
-                    valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                    valueColor:
+                        AlwaysStoppedAnimation<Color>(Colors.white),
                   ),
                 )
               : Row(
@@ -62,8 +66,8 @@ class PrimaryButton extends StatelessWidget {
                       label,
                       style: const TextStyle(
                         fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: 0.3,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.2,
                       ),
                     ),
                   ],
